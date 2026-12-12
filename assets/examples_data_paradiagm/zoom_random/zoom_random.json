@@ -1,0 +1,35 @@
+{
+  "source": {
+    "path": "assets/examples_data_paradiagm/zoom_random/source.png",
+    "sha256": "6c22776d65d88fb58c1bfdfe6e3a0d1f4a81274ca55c4b1834ff043c86732e56"
+  },
+  "target": {
+    "path": "assets/examples_data_paradiagm/zoom_random/target.png",
+    "sha256": "f083aa89b5ebfe058e75cc01cb64dec52553abfec08c5f3dcec6179a8ef81677"
+  },
+  "motion_type": "zoom_random",
+  "motion_params": {
+    "min_scale": 0.4,
+    "max_scale": 1.6,
+    "min_segments": 2,
+    "max_segments": 4
+  },
+  "seed": 2026,
+  "num_frames": 81,
+  "fps": 12.0,
+  "original_image_size": [
+    1254,
+    1254
+  ],
+  "rendered_image_size": [
+    512,
+    512
+  ],
+  "video_size": [
+    1024,
+    512
+  ],
+  "layout": "source_left_target_right",
+  "torch_version": "2.15.0",
+  "device": "cpu"
+}

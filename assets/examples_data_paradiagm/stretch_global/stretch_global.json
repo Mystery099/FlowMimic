@@ -1,0 +1,37 @@
+{
+  "source": {
+    "path": "assets/examples_data_paradiagm/stretch_global/source.png",
+    "sha256": "78e4c06912af83b48bc8a87fe873aa84bb108b6f9abe5c4bd93e9186ad5bc924"
+  },
+  "target": {
+    "path": "assets/examples_data_paradiagm/stretch_global/target.png",
+    "sha256": "5884f728afe69ceb1c0f6683fd89aaee92c6efd07a7468ca00b88fd8bddffdcc"
+  },
+  "motion_type": "stretch_global",
+  "motion_params": {
+    "min_stretch_x": 1.0,
+    "max_stretch_x": 1.5,
+    "min_stretch_y": 1.0,
+    "max_stretch_y": 1.5,
+    "min_segments": 2,
+    "max_segments": 4
+  },
+  "seed": 2718,
+  "num_frames": 37,
+  "fps": 12.0,
+  "original_image_size": [
+    1254,
+    1254
+  ],
+  "rendered_image_size": [
+    512,
+    512
+  ],
+  "video_size": [
+    1024,
+    512
+  ],
+  "layout": "source_left_target_right",
+  "torch_version": "2.15.0",
+  "device": "cpu"
+}

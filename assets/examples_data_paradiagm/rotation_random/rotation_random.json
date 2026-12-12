@@ -1,0 +1,35 @@
+{
+  "source": {
+    "path": "assets/examples_data_paradiagm/rotation_random/source.png",
+    "sha256": "91b68bc347dca90d96ef814da4873c8af1141686a7cee2c21cdc82ccfdde7123"
+  },
+  "target": {
+    "path": "assets/examples_data_paradiagm/rotation_random/target.png",
+    "sha256": "45609298989789496d44061484263e573c6e75eaa0b3cd6204fc2848d722cb98"
+  },
+  "motion_type": "random_rotation",
+  "motion_params": {
+    "min_angle": -45,
+    "max_angle": 45,
+    "min_segments": 2,
+    "max_segments": 4
+  },
+  "seed": 31415,
+  "num_frames": 25,
+  "fps": 12.0,
+  "original_image_size": [
+    1254,
+    1254
+  ],
+  "rendered_image_size": [
+    512,
+    512
+  ],
+  "video_size": [
+    1024,
+    512
+  ],
+  "layout": "source_left_target_right",
+  "torch_version": "2.15.0",
+  "device": "cpu"
+}
