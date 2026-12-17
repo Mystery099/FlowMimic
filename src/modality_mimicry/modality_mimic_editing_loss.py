@@ -16,6 +16,8 @@ import torch
 import torch.cuda.amp as amp  # needed by the DiT forward below
 import torch.nn.functional as F
 
+from .modality_mimic_generation_loss import flatten, unflatten
+
 
 # ---------------------------------------------------------------------------
 # Sample replacement
@@ -216,7 +218,6 @@ def edit_dit_model_forward_pred_to_z0(
     cum_seqlens,
     schedule,
     pred_type,
-    na,
     rearrange,
 ):
     """Editing branch: DiT forward, target assembly, prediction -> z_0.
@@ -239,7 +240,7 @@ def edit_dit_model_forward_pred_to_z0(
         )
 
     pred = [rearrange(t, "c t h w -> t h w c") for t in pred]
-    pred, _ = na.flatten(pred)
+    pred, _ = flatten(pred)
 
     target_preds = []
     target_latents_noised = []
@@ -292,7 +293,6 @@ def modality_mimic_edit_loss(
     timesteps_repeated,
     pred_type,
     target_latents_shape,
-    na,
     schedule,
     jskl_loss_fn=None,
     hellinger_loss_fn=None,
@@ -325,7 +325,7 @@ def modality_mimic_edit_loss(
             x_t=target_latents_noised,  # noised latent
             t=timesteps_repeated,  # same shape as the flattened pred
         )
-        latents_pred_unflatten = na.unflatten(target_latents_pred, target_latents_shape)  # z_0 latents
+        latents_pred_unflatten = unflatten(target_latents_pred, target_latents_shape)  # z_0 latents
         video_edit_tar = latents_pred_unflatten[0]
         kl_num = config.training.mimic_latent_edit_kl_num 
         image_edit_tar = latents_pred_unflatten[1:kl_num+1]

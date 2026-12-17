@@ -18,6 +18,7 @@ sample replacement -> noise/timestep sampling and noising -> DiT forward
 """
 
 import random
+from typing import List, Tuple
 
 import torch
 import torch.cuda.amp as amp  # needed by the DiT forward below
@@ -54,6 +55,7 @@ def modality_mimic_generation_sample_replace(
     contribute to the mimicry alignment itself.
     """
     use_mimic_latent_loss = 0
+    # config default: mimic_latent_kl_num = 1
     for i, sample in enumerate(total_batch):
         if i >= video_batch_size and i < video_batch_size + config.training.mimic_latent_kl_num and t2v_step_num % config.training.mimic_latent_loss_interval == 0 and config.training.use_latent_kl_loss == True:
             use_mimic_latent_loss = 1
@@ -79,7 +81,6 @@ def diffusion_noise_timestep_noising(
     training_timesteps,
     timestep_transform,
     get_device,
-    na,
     schedule,
 ):
     """Generation branch (generation-mimicry loss): noise/timestep sampling and noising.
@@ -88,9 +89,9 @@ def diffusion_noise_timestep_noising(
     ``video_batch + image_batch``: the first ``video_batch_size`` items are
     T2V video samples (item 0 is the paired video), the following items are
     the T2I image samples of the mimicry loss. Timesteps are sampled and
-    transformed first, then from the reference (L2141-L2142, *after* the
+    transformed first, then from the repository (L2141-L2142, *after* the
     transform) — every mimicry image timestep is cloned from the video
-    timestep ``timesteps[0]``. After the noising call, from the reference
+    timestep ``timesteps[0]``. After the noising call, from the repository
     (L2145-L2152) — every mimicry image's noised latent and noise are
     replaced with the video first frame's noised latent and noise.
     ``self.training_timesteps`` / ``self.timestep_transform`` /
@@ -106,13 +107,13 @@ def diffusion_noise_timestep_noising(
     timesteps_repeated = timesteps.repeat_interleave(latents_shapes.prod(-1))
     latents_noised = schedule.forward(latents, noises, timesteps_repeated)
     if use_mimic_latent_loss:
-        latents_noised_unflatten_lst = na.unflatten(latents_noised, latents_shapes)
-        noises_unflatten_lst = na.unflatten(noises, latents_shapes)
+        latents_noised_unflatten_lst = unflatten(latents_noised, latents_shapes)
+        noises_unflatten_lst = unflatten(noises, latents_shapes)
         for num in range(video_batch_size, video_batch_size + mimic_latent_kl_num):
             latents_noised_unflatten_lst[num] = latents_noised_unflatten_lst[0][:1].clone()  # mimic image noised latent <- video first frame noised latent
             noises_unflatten_lst[num] = noises_unflatten_lst[0][:1].clone()  # mimic image noise <- video first frame noise
-        latents_noised, _ = na.flatten(latents_noised_unflatten_lst)
-        noises, _ = na.flatten(noises_unflatten_lst)
+        latents_noised, _ = flatten(latents_noised_unflatten_lst)
+        noises, _ = flatten(noises_unflatten_lst)
     return noises, timesteps_repeated, latents_noised
 
 
@@ -131,7 +132,6 @@ def dit_model_forward_pred_to_z0(
     schedule,
     pred_type,
     get_device,
-    na,
     rearrange,
 ):
     """DiT model forward and prediction -> z_0.
@@ -158,7 +158,7 @@ def dit_model_forward_pred_to_z0(
             context=text_embeds_wan_dit_input,
         )
     pred = [rearrange(pred_, "c f h w -> f h w c") for pred_ in pred]
-    pred, _ = na.flatten(pred)
+    pred, _ = flatten(pred)
 
     latents_pred, noises_pred = schedule.convert_from_pred(
         pred=pred,
@@ -182,7 +182,6 @@ def modality_mimic_generation_loss(
     pred_type,
     latents_shapes,
     video_batch_size,
-    na,
     schedule,
     jskl_loss_fn=None,
     hellinger_loss_fn=None,
@@ -212,7 +211,7 @@ def modality_mimic_generation_loss(
             x_t=latents_noised,
             t=timesteps_repeated,
         )
-        total_latents_pred = na.unflatten(latents_pred, latents_shapes)  # z_0 latents
+        total_latents_pred = unflatten(latents_pred, latents_shapes)  # z_0 latents
         video_latents = total_latents_pred[:video_batch_size]
         image_latents = total_latents_pred[video_batch_size:]
 
@@ -322,6 +321,30 @@ class HellingerDistance(nn.Module):
         hellinger_squared = torch.clamp(hellinger_squared, min=0.0)  
         hellinger = torch.sqrt(hellinger_squared)
         return hellinger
+
+
+def flatten(
+    hid: List[torch.FloatTensor],  # List of (*** c)
+) -> Tuple[
+    torch.FloatTensor,  # (L c)
+    torch.LongTensor,  # (b n)
+]:
+    """Flatten packed items into one tensor (the ``na`` helper)."""
+    assert len(hid) > 0
+    shape = torch.stack([torch.tensor(x.shape[:-1], device=hid[0].device) for x in hid])
+    hid = torch.cat([x.flatten(0, -2) for x in hid])
+    return hid, shape
+
+
+def unflatten(
+    hid: torch.FloatTensor,  # (L c) or (L ... c)
+    hid_shape: torch.LongTensor,  # (b n)
+) -> List[torch.Tensor]:  # List of (*** c) or (*** ... c)
+    """Unflatten one packed tensor back into items (the ``na`` helper)."""
+    hid_len = hid_shape.prod(-1)
+    hid = hid.split(hid_len.tolist())
+    hid = [x.unflatten(0, s.tolist()) for x, s in zip(hid, hid_shape)]
+    return hid
 
 
 def expand_dims(t: torch.Tensor, dims: int) -> torch.Tensor:

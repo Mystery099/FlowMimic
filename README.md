@@ -13,7 +13,7 @@
 
 + Moreover, language-based visual editing entails the comprehension of the editing instruction and the reference visual content, the localization of the region corresponding to that instruction within the reference visual contents, and the modification of that region alone. Existing approaches predominantly rely on external aids, such as fine-tuning an additional MLLM or explicitly supplying a mask sequence as auxiliary input during inference. In contrast, we aspire for the model to internalize this capability. To that end, we introduce sense-related tasks—for instance, referring expression segmentation—along with corresponding editing-region-aware latent-level loss and attention-level loss.
 
-This repository for now​ provides the implementation of the pixel-pair temporal warped flow field data paradigm and the core losses presented in the main text of the paper.
+This repository for now​ provides the implementation of the pixel-pair temporal warped flow field data paradigm and the core losses presented in the main text of the paper. The organized and refactored portions​ of the code would be placed on the ``organize_and_refactor`` branch in the current style — adding existing file contents, adding files to existing subfolders, or creating new subfolders — and we would fix any errors or omissions the organization or refactoring may have introduced as we find them. The code was organized and refactored from the original project remote repositories — the repository before mid-September 2025 and the repository from mid-September 2025 onward.
 
 ## 🌱 Start here
 

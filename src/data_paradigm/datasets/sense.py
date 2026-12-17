@@ -1,6 +1,6 @@
 """Sense contour datasets (paper §3.4).
 
-Image and video (``Nf``) sense-contour classes, restored from the reference
+Image and video (``Nf``) sense-contour classes, restored from the repository
 implementation. The original class names carried a ``_strength`` suffix; it is
 dropped here so the names match the paper.
 
@@ -19,6 +19,7 @@ from einops import rearrange
 
 from .._base import EDIT_FORMATTER_TYPES, ImageItem, ParquetDataset, get_logger
 from ..generators.ref_sin import WarpFieldGenerator_ref_sin
+from ._motion_captions import motion_caption_for
 
 
 class EditImageShotsDataset_sense_contour(ParquetDataset):
@@ -163,7 +164,7 @@ class EditImageShotsDataset_sense_contour(ParquetDataset):
         if len(items) > 5:
             ori_mask = items[-1].image
 
-            sense_text = items[-2]
+            sense_text = items[-2] # referring expression
             items = items[:-2].copy()
         else:
             sense_text = None
@@ -381,7 +382,7 @@ class EditImageShotsDatasetNf_sense_contour(ParquetDataset):
         if len(items) > 5:
             ori_mask = items[-1].image
 
-            sense_text = items[-2]
+            sense_text = items[-2] # referring expression
             items = items[:-2].copy()
         else:
             sense_text = None
@@ -474,78 +475,9 @@ class EditImageShotsDatasetNf_sense_contour(ParquetDataset):
         results["online_caption_ori"] = shot_caption.copy()
         if motion_type is not None:
             for idx, caption in enumerate(shot_caption):
-                if motion_type == "pan_left" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向左移动。", "The camera pans left."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_right" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向右移动。", "The camera pans right."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_up" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向上移动。", "The camera pans up."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_down" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向下移动。", "The camera pans down."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_random" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头随机平移。", "The camera pans randomly."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_left_reveal" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向右移动。", "The camera pans right."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_right_reveal" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向左移动。", "The camera pans left."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_up_reveal" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向下移动。", "The camera pans down."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_down_reveal" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头向上移动。", "The camera pans up."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "pan_random_reveal" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头随机平移。", "The camera pans randomly."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "zoom_in" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头前移。", "The camera zooms in."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "zoom_out" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头后移。", "The camera zooms out."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "zoom_random" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头随机前后移动。", "The camera zooms randomly."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "anticlockwise_rotation" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头逆时钟旋转。", "The camera rotates anticlockwise."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "clockwise_rotation" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头顺时针旋转。", "The camera rotates clockwise."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "random_rotation" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头随机旋转。", "The camera rotates randomly."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "stretch_global" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头全局拉伸。", "The camera stretches globally."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "stretch_local" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头局部拉伸。", "The camera stretches locally."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif motion_type == "elastic_motion" and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头弹性运动。", "The camera moves elastic."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif "pan" in motion_type and "stretch" in motion_type and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头平移和拉伸。", "The camera pans and stretches."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif "zoom_in" in motion_type and "stretch" in motion_type and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头前移和拉伸。", "The camera zooms in and stretches."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif "zoom_out" in motion_type and "stretch" in motion_type and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头后移和拉伸。", "The camera zooms out and stretches."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif "zoom_random" in motion_type and "stretch" in motion_type and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头随机前后移动和拉伸。", "The camera zooms randomly and stretches."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
-                elif "rotation" in motion_type and "stretch" in motion_type and motion_videos[idx].shape[1] > 1:
-                    shot_movement_caption_lst = ["镜头旋转和拉伸。", "The camera rotates and stretches."]
-                    shot_caption[idx] = caption + " " + rng.choice(shot_movement_caption_lst)
+                motion_cap = motion_caption_for(motion_type)
+                if motion_cap is not None and motion_videos[idx].shape[1] > 1:
+                    shot_caption[idx] = caption + " " + rng.choice(motion_cap)
         if "motion" in results:
             results["use_mimic_latent_edit_loss"] = True
 
@@ -555,4 +487,377 @@ class EditImageShotsDatasetNf_sense_contour(ParquetDataset):
         results["custom_tags"] = custom_tags[0]
         results["num_items"] = len(shot_caption)
         results["task_id"] = 9
+        return results
+
+
+class EditImageShotsDataset_sense_contour_deletion(ParquetDataset):
+    """Build image deletion-mask supervision from edit differences.
+
+    Derives a foreground mask from differences between the source and edited image
+    rather than consuming a ground-truth RES mask. Exposes ``ori_mask`` and
+    ``sense_text`` for the referring task. Resizes the extracted mask for
+    latent-space supervision.
+
+    Returns a sample dict with reference images followed by the target in ``frames``
+    (each ``[C, 1, H, W]``), plus per-item ``online_caption``.
+    """
+
+    def __init__(
+        self,
+        seed: Optional[int] = None,
+        name: str = None,
+        shuffle: bool = True,
+        infinite: bool = True,
+        partition: Literal["file", "group", "item"] = "item",
+        padding: bool = False,
+        columns: List[str] = None,
+        supp_paths: Optional[List[str]] = None,
+        supp_columns: Optional[List[Optional[List[str]]]] = None,
+        state_dict: dict = {},
+        shard_sizes: dict = {},
+        image_transform: Callable[[torch.Tensor], Any] = nn.Identity(),
+        **kwargs,
+    ):
+        super().__init__(
+            name=name,
+            shuffle=shuffle,
+            infinite=infinite,
+            padding=padding,
+            columns=columns,
+            supp_paths=supp_paths,
+            supp_columns=supp_columns,
+            seed=seed,
+            state_dict=state_dict,
+            shard_sizes=shard_sizes,
+            partition=partition,
+        )
+
+        self.logger = get_logger(self.__class__.__name__)
+
+        self.image_transform = image_transform
+        formatter_cls = EDIT_FORMATTER_TYPES[kwargs["formatter"]]
+        self.formatter = formatter_cls(image_transform, **kwargs)
+
+    def __iter__(self):
+        seed = self.seed
+
+        for data_dict in super().__iter__():
+            sample_dataset_state = data_dict["dataset_state"]
+            if self.seed is not None:
+                seed = (
+                    int(
+                        self.seed
+                        + self.total_sample * sample_dataset_state.epoch
+                        + self.num_rows_cu[self.shards.index(sample_dataset_state.shard)]
+                        + sample_dataset_state.shard_offset
+                        + 5
+                    )
+                    % 2**32
+                )
+
+            try:
+                rng = np.random.default_rng(seed)
+                results = self.prepare_training_sample(data_dict, rng)
+                results["uttid"] = data_dict["root_derived_from_uid"] if "root_derived_from_uid" in data_dict else "0"
+                results["dataset_state"] = sample_dataset_state
+                results["fps"] = 0.0
+                yield results
+            except Exception as e:
+                # self.logger.error(
+                #     f"Error in prepare_training_sample: {e}\n{traceback.format_exc()}"
+                #     f" from {sample_dataset_state.shard}"
+                # )
+                continue
+
+
+    def prepare_training_sample(self, data_dict, rng):
+        results = {}
+
+        # Returns: [img1, img1_txt, img2, imt2_txt, ..., (edit_caption+output_txt), output_img]
+        items, edit_tags, edit_caption, output_caption, custom_tags = self.formatter(data_dict, rng)
+        if len(items) > 5:
+            ori_mask = items[-1].image
+
+            sense_text = items[-2]
+            items = items[:-2].copy()
+        else:
+            sense_text = None
+            ori_mask = None
+        # Each image may have a different shape
+        # Images are also unified into the c,t,h,w form; here it is still c,h,w
+        images_tensor = [item.image.unsqueeze(1) for item in items if isinstance(item, ImageItem)]
+        if "watermark" in custom_tags[0]:
+            images_tensor[0], images_tensor[1] = images_tensor[1], images_tensor[0]
+        img_count = len(images_tensor)
+        n_ref = img_count - 1
+
+        # results["frames"] is a list
+        # results["items"] = items
+        results["frames"] = images_tensor
+
+        # fake latent
+        latent_h = images_tensor[0].shape[-2] // 16
+        latent_w = images_tensor[0].shape[-1] // 16
+        latent = torch.empty((96, img_count, latent_h, latent_w)).type(
+            torch.bfloat16
+        )  # [c,T,latent_h,latent_w]
+        results["latent"] = rearrange(latent, "c f h w -> f h w c")
+        results["fake_latent"] = True
+
+        # each shot have a caption, n_shots = n_ref + 1
+        # input caption
+        shot_caption = [item for item in items[1 : 2 * n_ref : 2]]
+        # last shot caption
+        shot_caption.append(items[-2])
+        results["text"] = ";".join(shot_caption)  # just for visualization
+
+        estimate_token_len = [len(cap) // 2 for cap in shot_caption]  # arbitrary
+        results["fake_txt_emb"] = True
+        # fake text_emb just for workload balance
+        text_embs = [
+            torch.empty(max(int(l), 1), 3584).type(torch.bfloat16) for l in estimate_token_len
+        ]
+        results["text_emb"] = torch.cat(text_embs, dim=0)
+        results["text_emb_len"] = [text_emb.size(0) for text_emb in text_embs]
+        results["clip_n_frames"] = [1] * len(shot_caption)
+        results["num_items"] = img_count
+        task_id = 1 if (edit_tags[0][:2] == [0, 1]) else 0
+        results["task_id"] = 45
+        # is_replace = "替换" in edit_caption.lower() or "replace" in edit_caption.lower()
+
+        if ori_mask is None:
+            image_tensor_one = images_tensor[0].clone()
+            image_tensor_two = images_tensor[1].clone()
+            image_tensor_ori_one = (((image_tensor_one.clip(-1, 1) * 0.5 + 0.5) * 255))
+            image_tensor_ori_two = (((image_tensor_two.clip(-1, 1) * 0.5 + 0.5) * 255))
+            mask, is_sense_box = self.extract_color(image_tensor_ori_one, image_tensor_ori_two)
+            ori_mask = torch.from_numpy(mask).type(torch.bfloat16)
+            ori_mask = ori_mask.float() / 255.0
+        else:
+            ori_mask =ori_mask[0].float()
+            is_sense_box = True
+        c, f, h, w = images_tensor[0].shape
+
+        latent_h, latent_w = h // 8, w // 8
+        ori_mask_resize = torch.nn.functional.interpolate(ori_mask.unsqueeze(0).unsqueeze(0), size=(latent_h, latent_w), mode='bilinear', align_corners=False)
+        ori_mask_reshape = ori_mask_resize.squeeze(0).unsqueeze(-1).expand(-1, -1, -1, 16).clone()
+        ori_mask = torch.zeros_like(ori_mask_reshape)
+        ori_mask[ori_mask_reshape > 0.5] = 1
+        results["ori_mask"] = ori_mask.clone()
+
+        results["ref_image_index"] = 0
+        if n_ref == 1 and images_tensor[results["ref_image_index"]].shape == images_tensor[-1].shape and is_sense_box:
+            results["is_insert"] = True
+            if random.random() < 0.1:
+                shot_caption[0] = ""
+            if random.random() < 0.9:
+                shot_caption[-1] = edit_caption + " " + output_caption if output_caption != "" else edit_caption
+            else:
+                shot_caption[-1] = edit_caption
+        results["online_caption"] = shot_caption
+
+        if sense_text is not None:
+            results["sense_text"] = sense_text
+        results["custom_tags"] = custom_tags[0]
+        return results
+
+
+class EditImageShotsDatasetNf_sense_contour_deletion(ParquetDataset):
+    """Build video deletion-mask supervision from edit differences.
+
+    Derives a foreground mask from differences between the source and edited image
+    rather than consuming a ground-truth RES mask. Exposes ``ori_mask`` and
+    ``sense_text`` for the referring task. Warps the mask together with the paired
+    images, then resizes it to the latent temporal/spatial layout.
+
+    Returns a sample dict with ``frames`` in ``[C, T, H, W]`` layout and per-item
+    ``online_caption``; the target is the last item. Reference selection and task
+    flags follow this variant's eligibility checks.
+    """
+
+    def __init__(
+        self,
+        seed: Optional[int] = None,
+        name: str = None,
+        shuffle: bool = True,
+        infinite: bool = True,
+        partition: Literal["file", "group", "item"] = "item",
+        padding: bool = False,
+        columns: List[str] = None,
+        supp_paths: Optional[List[str]] = None,
+        supp_columns: Optional[List[Optional[List[str]]]] = None,
+        state_dict: dict = {},
+        shard_sizes: dict = {},
+        image_transform: Callable[[torch.Tensor], Any] = nn.Identity(),
+        **kwargs,
+    ):
+
+        super().__init__(
+            name=name,
+            shuffle=shuffle,
+            infinite=infinite,
+            padding=padding,
+            columns=columns,
+            supp_paths=supp_paths,
+            supp_columns=supp_columns,
+            seed=seed,
+            state_dict=state_dict,
+            shard_sizes=shard_sizes,
+            partition=partition,
+        )
+
+        self.logger = get_logger(self.__class__.__name__)
+
+        self.image_transform = image_transform
+        formatter_cls = EDIT_FORMATTER_TYPES[kwargs["formatter"]]
+        self.formatter = formatter_cls(image_transform, **kwargs)
+        self.n_camera_frame_local_edit = kwargs.get("n_camera_frame_local_edit", [13, 25, 37, 49])
+        self.n_camera_frame_global_edit_unknown = kwargs.get("n_camera_frame_global_edit_unknown", [13, 25, 37, 49, 61])
+        self.MAX_FRAMES = 130
+        self.motion_generator = WarpFieldGenerator_ref_sin(
+            random_seed=seed 
+        )
+
+    def __iter__(self):
+        seed = self.seed
+
+        for data_dict in super().__iter__():
+            sample_dataset_state = data_dict["dataset_state"]
+            if self.seed is not None:
+                seed = (
+                    int(
+                        self.seed
+                        + self.total_sample * sample_dataset_state.epoch
+                        + self.num_rows_cu[self.shards.index(sample_dataset_state.shard)]
+                        + sample_dataset_state.shard_offset
+                    )
+                    % 2**32
+                )
+            try:
+                rng = np.random.default_rng(seed)
+                results = self.prepare_training_sample(data_dict, rng)
+                results["uttid"] = data_dict["root_derived_from_uid"] if "root_derived_from_uid" in data_dict else "0"
+                results["dataset_state"] = sample_dataset_state
+                results["fps"] = 0.0
+                yield results
+            except Exception as e:
+                # self.logger.error(
+                #     f"Error in prepare_training_sample: {e}\n{traceback.format_exc()}"
+                #     f" from {sample_dataset_state.shard}"
+                # )
+                continue
+
+
+    def prepare_training_sample(self, data_dict, rng):
+        results = {}
+
+        # Returns: [img1, img1_txt, img2, imt2_txt, ..., (edit_caption+output_txt), output_img]
+        items, edit_tags, edit_caption, output_caption, custom_tags = self.formatter(data_dict, rng)
+        if len(items) > 5:
+            ori_mask = items[-1].image
+
+            sense_text = items[-2]
+            items = items[:-2].copy()
+        else:
+            sense_text = None
+            ori_mask = None
+
+        # Each image may have a different shape
+        # Images are also unified into the c,t,h,w form; here it is still c,h,w
+        images_tensor = [item.image.unsqueeze(1) for item in items if isinstance(item, ImageItem)]
+        if "watermark" in custom_tags[0]:
+            images_tensor[0], images_tensor[1] = images_tensor[1], images_tensor[0]
+        img_count = len(images_tensor)
+        n_ref = img_count - 1
+
+        # each shot have a caption, n_shots = n_ref + 1
+        # input caption
+        shot_caption = [item for item in items[1 : 2 * n_ref : 2]]
+        # last shot caption
+        shot_caption.append(items[-2])
+        results["text"] = ";".join(shot_caption)  # just for visualization
+
+        # results["frames"] is a list
+        # results["items"] = items
+        task_id = 1 if (edit_tags[0][:2] == [0, 1]) else 0
+
+        if ori_mask is None:
+            image_tensor_one = images_tensor[0].clone()
+            image_tensor_two = images_tensor[1].clone()
+            image_tensor_ori_one = (((image_tensor_one.clip(-1, 1) * 0.5 + 0.5) * 255))
+            image_tensor_ori_two = (((image_tensor_two.clip(-1, 1) * 0.5 + 0.5) * 255))
+            mask, is_sense_box = self.extract_color(image_tensor_ori_one, image_tensor_ori_two)
+            mask = torch.from_numpy(mask).unsqueeze(0).unsqueeze(0).expand_as(images_tensor[1]).type(torch.bfloat16)
+            mask = mask.float() / 127.5 - 1.0
+        else:
+            ori_mask = ori_mask[0].unsqueeze(0).unsqueeze(0).expand_as(images_tensor[1]).type(torch.bfloat16)
+            mask = ori_mask.float() * 255 / 127.5 - 1.0
+            is_sense_box = True
+        ref_image_index = [i for i,v in enumerate(images_tensor[:-1]) if v.shape == images_tensor[-1].shape]
+        motion_num_frames = rng.choice(self.n_camera_frame_local_edit)
+        num_frames_lst = [1] * len(images_tensor)
+        results["ref_image_index"] = 0
+        num_frames_lst[0] = motion_num_frames
+        num_frames_lst[-1] = motion_num_frames
+        num_motion_frames_factor = min(self.MAX_FRAMES / sum(num_frames_lst), 1)
+        num_frames_lst = [int(r * num_motion_frames_factor) // 4 * 4 + 1 for r in num_frames_lst]
+        motion_videos, motion_type = self.motion_generator.generate_motion_videos(images_tensor + [mask], num_frames_lst=num_frames_lst + [num_frames_lst[-1]])
+        c, f, h, w = images_tensor[0].shape
+        latent_h, latent_w = h // 8, w // 8
+        # ori_mask_resize = torch.nn.functional.interpolate(motion_videos[-1], size=(latent_h, latent_w), mode='bilinear', align_corners=False)
+        # ori_mask_reshape = ori_mask_resize[0, :1 + motion_num_frames // 4, :, :].unsqueeze(-1).expand(-1, -1, -1, 16).clone()
+        ori_mask_resize_first_frame = torch.nn.functional.interpolate(motion_videos[-1][:, :1, :, :], size=(latent_h, latent_w), mode='bilinear', align_corners=False)
+        ori_mask_resize_first_frame_reshape = ori_mask_resize_first_frame[0].unsqueeze(-1).expand(-1, -1, -1, 16).clone()
+        ori_mask_resize_frames = torch.nn.functional.interpolate(motion_videos[-1][:, 1:, :, :].unsqueeze(0), size=(motion_num_frames // 4, latent_h, latent_w), mode='trilinear', align_corners=False).squeeze(0)
+        ori_mask_resize_frames_reshape = ori_mask_resize_frames[0].unsqueeze(-1).expand(-1, -1, -1, 16).clone()
+        ori_mask_reshape = torch.cat([ori_mask_resize_first_frame_reshape, ori_mask_resize_frames_reshape], dim=0)
+        motion_videos = motion_videos[:-1]
+        ori_mask = torch.zeros_like(ori_mask_reshape)
+        ori_mask[ori_mask_reshape > 0] = 1
+        results["ori_mask"] = ori_mask.clone()
+        if n_ref == 1 and motion_videos[results["ref_image_index"]].shape == motion_videos[-1].shape and is_sense_box:
+            results["motion"] = True
+            if random.random() < 0.1:
+                shot_caption[0] = ""
+            if random.random() < 0.9:
+                shot_caption[-1] = edit_caption + " " + output_caption if output_caption != "" else edit_caption
+            else:
+                shot_caption[-1] = edit_caption
+        else:
+            motion_videos, motion_type = images_tensor, None
+        results["motion_type"] = motion_type if motion_type is not None else None
+        results["frames"] = motion_videos     
+        # fake latent
+        latent_h = images_tensor[0].shape[-2] // 16
+        latent_w = images_tensor[0].shape[-1] // 16
+        latent = torch.empty((96, img_count, latent_h, latent_w)).type(
+            torch.bfloat16
+        )  # [c,T,latent_h,latent_w]
+        results["latent"] = rearrange(latent, "c f h w -> f h w c")
+        results["fake_latent"] = True
+        estimate_token_len = [len(cap) // 2 for cap in shot_caption]  # arbitrary
+        results["fake_txt_emb"] = True
+        # fake text_emb just for workload balance
+        text_embs = [
+            torch.empty(max(int(l), 1), 3584).type(torch.bfloat16) for l in estimate_token_len
+        ]
+        
+        results["text_emb"] = torch.cat(text_embs, dim=0)
+        results["text_emb_len"] = [text_emb.size(0) for text_emb in text_embs]
+        results["clip_n_frames"] = [1] * len(shot_caption)
+        results["online_caption_ori"] = shot_caption.copy()
+        if motion_type is not None:
+            for idx, caption in enumerate(shot_caption):
+                motion_cap = motion_caption_for(motion_type)
+                if motion_cap is not None and motion_videos[idx].shape[1] > 1:
+                    shot_caption[idx] = caption + " " + rng.choice(motion_cap)
+        if "motion" in results:
+            results["use_mimic_latent_edit_loss"] = True
+
+        results["online_caption"] = shot_caption
+        if sense_text is not None:
+            results["sense_text"] = sense_text
+        results["custom_tags"] = custom_tags[0]
+        results["num_items"] = len(shot_caption)
+        results["task_id"] = 45
         return results

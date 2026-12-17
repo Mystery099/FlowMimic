@@ -2,7 +2,7 @@
 
 It shares the standard motion families and grid builders with
 ``WarpFieldGenerator_ref_sin``, but — unlike the fixed parameter table of
-``CmGenerator_ref_sin`` — the motion strength is resampled on every
+``WarpFieldGenerator_ref_sin`` — the motion strength is resampled on every
 call: a scale factor grows linearly with the clip length (13 frames -> 0.0,
 61 frames -> 1.0) and stretches the sampled parameter ranges, so longer clips
 receive stronger motion.
@@ -23,7 +23,7 @@ class WarpFieldGenerator_id_deletion(WarpFieldGeneratorBase):
 
     The ``motion_params`` table is rebuilt inside ``generate_motion_videos`` on
     every call (reference behavior); the value passed to the constructor is
-    therefore ignored by the reference implementation and kept unused here too.
+    therefore ignored by the repository implementation and kept unused here too.
     Grid builders, the reveal-motion down-weighting, the single-frame zoom-in
     branch and the 16-px-aligned random crop are inherited from
     ``WarpFieldGeneratorBase``.

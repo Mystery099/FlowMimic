@@ -31,8 +31,9 @@ the training pipeline:
 - `modality_mimic_generation_sample_replace` — the generation branch's
   batch is ordered
   `video_batch + image_batch`; when a T2I sample falls in the mimicry
-  positions and the loss is due, the paired video's latent is trimmed to a
-  random short clip, the T2I latent becomes the video first frame
+  positions (config default `mimic_latent_kl_num = 1`) and the loss is due,
+  the paired video's latent is trimmed to a random short clip, the T2I
+  latent becomes the video first frame
   (`sample["latent"] = video_batch[0]["latent"][:1]`), and both share the
   video's first-frame text embedding `text_emb_first_frame`. The second
   video item branch (motion clip via `lim`) is omitted.

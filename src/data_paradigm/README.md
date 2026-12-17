@@ -49,7 +49,7 @@ override `EditImageShotsDatasetMask` retains a separate two-value
 | `online_caption_ori` | Original caption list retained by variants that support mimicry conditioning; it is not present in every reader. |
 | `ref_image_index` | Selected editable source among the references, when provided. Auxiliary references need not share its geometry. |
 | `latent`, `text_emb` with `fake_latent` / `fake_txt_emb` | Placeholder tensors for workload estimation. Their uninitialized values are not encoded image or text features. |
-| `latents` in offline readers | Per-item encoded latent tensors, commonly `[T, H, W, C]`. |
+| `latents` in offline readers | per-item encoded latent tensors, commonly `[T, H, W, C]`. |
 | `clip_n_frames` | Temporal bookkeeping consumed by batching/training. Several paths use latent-frame counts, while some image-derived paths initialize placeholder counts; inspect the producing method instead of treating this as raw video length. |
 
 The image-derived readers use the fake flags to distinguish workload placeholders
