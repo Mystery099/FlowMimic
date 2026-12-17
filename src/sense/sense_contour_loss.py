@@ -3,13 +3,62 @@
 Implements the Editing-region-aware Sense Contour Loss: the per-sample
 mask application, masked MSE and sense-positive averaging in the training
 step, plus the called ``convert_from_pred`` / ``convert_to_pred``
-implementations. The interleaved sense-text cross-attention-map block is
-omitted here; it lives in ``sense_text_cross_attn_map_loss.py``.
+implementations and the collate-loop mask / token-range lookup. The
+interleaved sense-text cross-attention-map block is omitted here; it lives
+in ``sense_text_cross_attn_map_loss.py``.
 """
 
 import torch
 import torch.cuda.amp as amp  # needed by the DiT forward below
 import torch.nn.functional as F
+
+
+# ---------------------------------------------------------------------------
+# Collate-loop mask / token-range lookup call site
+# ---------------------------------------------------------------------------
+
+def sense_contour_mask_lookup(
+    batch,
+    text_encoder,
+    get_device,
+):
+    """Sense-contour mask and referring-token collection from the collate loop.
+
+    Extracted from the training-step sample traversal
+    (``prepare_edit_shots_input``) of the repository project code
+    (``projects/wan2_1/train_wan_uive.py``): for each sample whose task id is
+    9 (referring-expression-segmentation editing), the editing-region mask
+    ``ori_mask`` is moved to the training device and stored at the sample's
+    index; ``find_specific_word`` locates the referring expression in the
+    output caption and the first (at most) three valid hits are promoted to
+    task id 19, keeping the token range as
+    ``gt_sense_text_token_start_idx`` / ``gt_sense_text_token_end_idx``. The
+    per-sample task ids are collected alongside. The mask list is the collate
+    dict's ``gt_sense_contour_mask_lst`` and feeds both
+    ``editing_region_aware_sense_contour_loss`` and
+    ``sense_text_cross_attn_map_loss_step``. ``self.text_encoder`` is passed
+    as ``text_encoder``, and ``get_device`` comes from ``common.distributed``.
+    """
+    gt_sense_contour_mask_lst = [None] * len(batch)
+    gt_sense_text_token_start_idx = [0] * len(batch)
+    gt_sense_text_token_end_idx = [0] * len(batch)
+    cross_attn_mask_sample_num = 0
+    sample_task_ids = []
+    for i, sample in enumerate(batch):
+        if sample["task_id"] == 9:
+            gt_sense_contour_mask_lst[i] = sample["ori_mask"].to(device=get_device())
+            sense_text = sample["sense_text"]
+            output_caption = sample["online_caption"][-1]
+            if cross_attn_mask_sample_num < 3:
+                sense_text_token_start_idx, sense_text_token_end_idx = text_encoder.find_specific_word(output_caption, sense_text, get_device())
+                if sense_text_token_start_idx != -1 and sense_text_token_end_idx != -1 and sense_text_token_end_idx > sense_text_token_start_idx:
+                    gt_sense_text_token_start_idx[i] = sense_text_token_start_idx
+                    gt_sense_text_token_end_idx[i] = sense_text_token_end_idx
+
+                    sample["task_id"] = 19
+                    cross_attn_mask_sample_num += 1
+        sample_task_ids.append(sample["task_id"])
+    return gt_sense_contour_mask_lst, gt_sense_text_token_start_idx, gt_sense_text_token_end_idx, sample_task_ids
 
 
 def editing_region_aware_sense_contour_loss(

@@ -22,7 +22,10 @@ sense-positive samples only.
 
 [`sense_contour_loss.py`](sense_contour_loss.py) contains
 `editing_region_aware_sense_contour_loss` (init and weight, mask
-application, masked MSE, per-sample averaging). The interleaved sense-text
+application, masked MSE, per-sample averaging) and its collate-loop call
+site `sense_contour_mask_lookup` (the task-9 `ori_mask` collection, the
+referring-token range lookup with promotion to task id 19, and the
+per-sample task-id collection). The interleaved sense-text
 cross-attention-map block is omitted here; it lives in
 `sense_text_cross_attn_map_loss.py`. The total-objective term is
 `loss_sense_contour_weight * loss_sense_contour`.

@@ -17,20 +17,10 @@ _GENERATORS = {
     'WarpFieldGenerator_lim': 'lim',
 }
 
-_ALIASES = {
-    'CmGenerator_ref_sin': 'WarpFieldGenerator_ref_sin',
-    'CmGenerator_id_insert': 'WarpFieldGenerator_id_insert',
-    'CmGenerator_id_insert_small': 'WarpFieldGenerator_id_insert_small',
-    'CmGenerator_id_replace': 'WarpFieldGenerator_id_replace',
-    'CmGenerator_id_replace_cloth': 'WarpFieldGenerator_id_replace_cloth',
-}
-
-__all__ = list(_GENERATORS) + list(_ALIASES)
+__all__ = list(_GENERATORS)
 
 
 def __getattr__(name):
-    if name in _ALIASES:
-        name = _ALIASES[name]
     if name not in _GENERATORS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     value = getattr(import_module("." + _GENERATORS[name], __name__), name)

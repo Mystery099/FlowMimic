@@ -8,7 +8,7 @@ additional types are not enabled by default; they can be activated on demand
 by passing them through ``motion_types`` (their sampling defaults live in
 ``motion_params``).
 
-Ported from the reference implementation: ``WarpFieldGenerator_global``, 
+Ported from the repository implementation: ``WarpFieldGenerator_global``, 
 with the stretch-local variant taken from
 ``WarpFieldGenerator_id_deletion``'s local stretch grid (deformation centres confined
 to ``[0.2, 0.8]^2``, linear radial attenuation).

@@ -9,6 +9,150 @@ import torch
 import torch.nn.functional as F
 
 
+# ---------------------------------------------------------------------------
+# Token-range / mask lookup call site
+# ---------------------------------------------------------------------------
+
+def sense_text_token_range_lookup(
+    batch,
+    text_encoder,
+    get_device,
+):
+    """Referring-token range and sense-contour mask collection from the collate loop.
+
+    Extracted from the training-step sample traversal
+    (``prepare_edit_shots_input``) of the repository project code
+    (``projects/wan2_1/train_wan_uive.py``): for each sample whose task id is
+    9 (referring-expression-segmentation editing), ``find_specific_word``
+    locates the referring expression in the output caption and the first (at
+    most) three valid hits are promoted to task id 19, keeping the token
+    range as ``gt_sense_text_token_start_idx`` /
+    ``gt_sense_text_token_end_idx``; the editing-region mask ``ori_mask`` is
+    moved to the training device and stored at the sample's index, and the
+    per-sample task ids are collected alongside. The mask list is the collate
+    dict's ``gt_sense_contour_mask_lst`` and feeds both
+    ``sense_text_cross_attn_map_loss_step`` and
+    ``editing_region_aware_sense_contour_loss`` (``sense_contour_loss.py``).
+    ``self.text_encoder`` is passed as ``text_encoder``, and ``get_device``
+    comes from ``common.distributed``.
+    """
+    gt_sense_contour_mask_lst = [None] * len(batch)
+    gt_sense_text_token_start_idx = [0] * len(batch)
+    gt_sense_text_token_end_idx = [0] * len(batch)
+    cross_attn_mask_sample_num = 0
+    sample_task_ids = []
+    for i, sample in enumerate(batch):
+        if sample["task_id"] == 9:
+            gt_sense_contour_mask_lst[i] = sample["ori_mask"].to(device=get_device())
+            sense_text = sample["sense_text"]
+            output_caption = sample["online_caption"][-1]
+            if cross_attn_mask_sample_num < 3:
+                sense_text_token_start_idx, sense_text_token_end_idx = text_encoder.find_specific_word(output_caption, sense_text, get_device())
+                if sense_text_token_start_idx != -1 and sense_text_token_end_idx != -1 and sense_text_token_end_idx > sense_text_token_start_idx:
+                    gt_sense_text_token_start_idx[i] = sense_text_token_start_idx
+                    gt_sense_text_token_end_idx[i] = sense_text_token_end_idx
+
+                    sample["task_id"] = 19
+                    cross_attn_mask_sample_num += 1
+        sample_task_ids.append(sample["task_id"])
+    return gt_sense_contour_mask_lst, gt_sense_text_token_start_idx, gt_sense_text_token_end_idx, sample_task_ids
+
+
+# ---------------------------------------------------------------------------
+# Nested-attention utilities. ``flatten`` / ``unflatten`` /
+# ``cu_seqlens`` / ``max_seqlen`` are verbatim from ``models/dit/na.py``
+# (the ``na`` module of the cross-attention forward). The sequence-parallel
+# helpers are the ``common/distributed/ops.py`` forms: the original reads
+# the initialized sequence-parallel process group (the group lookup of
+# ``common/distributed/advanced.py``); no group is initialized here, so
+# each helper is the identity pass-through.
+# ---------------------------------------------------------------------------
+
+class FlashAttentionVarlen(nn.Module, CustomFlops):
+    def tflops(self, args, kwargs, output) -> float:
+        cu_seqlens_q = kwargs["cu_seqlens_q"]
+        cu_seqlens_k = kwargs["cu_seqlens_k"]
+        _, h, d = output.shape
+        seqlens_q = (cu_seqlens_q[1:] - cu_seqlens_q[:-1]) / 1e6
+        seqlens_k = (cu_seqlens_k[1:] - cu_seqlens_k[:-1]) / 1e6
+        return h * (4 * d * (seqlens_q * seqlens_k).sum())
+
+    def forward(self, *args, **kwargs):
+        kwargs["deterministic"] = torch.are_deterministic_algorithms_enabled()
+        return flash_attn_varlen_func(*args, **kwargs)
+    
+def flatten(hid):
+    # List of (*** c) -> ((L c), (b n)); verbatim from models/dit/na.py.
+    assert len(hid) > 0
+    shape = torch.stack([torch.tensor(x.shape[:-1], device=hid[0].device) for x in hid])
+    hid = torch.cat([x.flatten(0, -2) for x in hid])
+    return hid, shape
+
+
+def unflatten(hid, hid_shape):
+    # (L c) or (L ... c) -> List of (*** c); verbatim from models/dit/na.py.
+    hid_len = hid_shape.prod(-1)
+    hid = hid.split(hid_len.tolist())
+    hid = [x.unflatten(0, s.tolist()) for x, s in zip(hid, hid_shape)]
+    return hid
+
+
+def cu_seqlens(seq_len, skip_empty=True):
+    # verbatim from models/dit/na.py.
+    if skip_empty and (seq_len == 0).any():
+        seq_len = seq_len[seq_len > 0]
+    return F.pad(seq_len.cumsum(0), (1, 0)).int()
+
+
+def max_seqlen(seq_len):
+    # verbatim from models/dit/na.py.
+    return seq_len.max().item()
+
+
+def get_sequence_parallel_group():
+    # the original reads the initialized sequence-parallel process group
+    # (common/distributed/advanced.py); no group exists in this
+    # extraction, so the helpers below pass tensors through unchanged.
+    return None
+
+
+def get_sequence_parallel_world_size():
+    group = get_sequence_parallel_group()
+    if group is None:
+        return 1
+    return group.size()
+
+
+def gather_seq_scatter_heads(x, seq_dim, head_dim):
+    # verbatim from common/distributed/ops.py: with no sequence-parallel
+    # group the tensor passes through; the group branch runs the alltoall
+    # (SeqAllToAll.apply), unreachable here and omitted.
+    group = get_sequence_parallel_group()
+    if not group:
+        return x
+    raise NotImplementedError("sequence-parallel alltoall is unreachable without a group")
+
+
+def remove_seqeunce_parallel_padding(x, dim, unpad_dim_size):
+    # verbatim from common/distributed/ops.py: with no sequence-parallel
+    # group the tensor passes through; the group branch removes the
+    # alltoall padding (sp_world - unpad_dim_size % sp_world entries).
+    group = get_sequence_parallel_group()
+    if group is None:
+        return x
+    raise NotImplementedError("sequence-parallel padding removal is unreachable without a group")
+
+
+def gather_heads_scatter_seq(x, seq_dim, head_dim):
+    # verbatim from common/distributed/ops.py: with no sequence-parallel
+    # group the tensor passes through; the group branch pads to the
+    # sequence-parallel world size and runs the alltoall back.
+    group = get_sequence_parallel_group()
+    if not group:
+        return x
+    raise NotImplementedError("sequence-parallel alltoall is unreachable without a group")
+
+
 class T5EncoderModel:
     """Holder for the original ``T5EncoderModel.find_specific_word`` method."""
 
@@ -36,57 +180,88 @@ class T5EncoderModel:
         return -1, -1
 
 
-def sense_text_cross_attn_map_capture(
-    q, k, v,
-    seq_lens, context_lens, num_items, sample_task_ids,
-    gt_sense_text_token_start_idx, gt_sense_text_token_end_idx,
-    grid_sizes, layer_num, attn_mask_layer_lst,
-):
-    """Attention-map capture from the cross-attention forward.
+class NaWanT2VCrossAttention(WanT2VCrossAttention):
+    def __init__(
+        self,
+        dim,
+        num_heads,
+        window_size=(-1, -1),
+        qk_norm=True,
+        eps=1e-6
+    ):
+        super().__init__(dim, num_heads, window_size, qk_norm, eps)
+        self.attn = FlashAttentionVarlen()
 
-    The ``if layer_num in attn_mask_layer_lst and 19 in sample_task_ids``
-    branch of ``NaWanEditCrossAttention.forward``. ``q``/``k``/``v`` are the
-    cross-attention projections after sequence-parallel handling.
-    """
-    if layer_num in attn_mask_layer_lst and 19 in sample_task_ids:
+    def forward(self, x, seq_lens, context, context_lens, num_items, sample_task_ids, gt_sense_text_token_start_idx, gt_sense_text_token_end_idx, grid_sizes, attn_weight=None, n_layer=None, layer_num=None, attn_mask_layer_lst=None):
+        r"""
+        x(Tensor): [total_lens, C]
+        context(Tensor): [total_lens, C]
+        context_lens(Tensor): [B]
+        Return(Tensor): [total_lens, C]
+        """
+        n, d = self.num_heads, self.head_dim
+
+        q = self.norm_q(self.q(x)).view(-1, n, d)
+        k = self.norm_k(self.k(context)).view(-1, n, d)
+        v = self.v(context).view(-1, n, d)
+
+        # support sequence parallel here
+        q = gather_seq_scatter_heads(q, seq_dim=0, head_dim=1)
+        k = gather_seq_scatter_heads(k, seq_dim=0, head_dim=1)
+        v = gather_seq_scatter_heads(v, seq_dim=0, head_dim=1)
+        # remove padding if sequence parallel
+        q = remove_seqeunce_parallel_padding(q, dim=0, unpad_dim_size=seq_lens.sum())
+        k = remove_seqeunce_parallel_padding(k, dim=0, unpad_dim_size=context_lens.sum())
+        v = remove_seqeunce_parallel_padding(v, dim=0, unpad_dim_size=context_lens.sum())
+
+        x = self.attn(
+            q=q.bfloat16(),
+            k=k.bfloat16(),
+            v=v.bfloat16(),
+            cu_seqlens_q=cu_seqlens(seq_lens),
+            cu_seqlens_k=cu_seqlens(context_lens),
+            max_seqlen_q=max_seqlen(seq_lens),
+            max_seqlen_k=max_seqlen(context_lens),
+        )
         
-        # the original allocates torch.zeros(x.shape[0]) with the
-        # cross-attention output x; its sequence dim equals q's first dim,
-        # so q reproduces the original size here.
-        attn_weight = torch.zeros(q.shape[0]).to(device=q.device, dtype=q.dtype)
-        cur_seq_lens = cur_context_lens = cur_num_item_sum = 0
-        for num_item, task_id, sense_text_token_start_idx, sense_text_token_end_idx in zip(num_items, sample_task_ids, gt_sense_text_token_start_idx, gt_sense_text_token_end_idx):
-            if task_id == 19:
-                ref_num_item = num_item - 1
-                ref_seq_lens = cur_seq_lens + seq_lens[cur_num_item_sum: cur_num_item_sum + ref_num_item].sum()
-                ref_context_lens = cur_context_lens + context_lens[cur_num_item_sum: cur_num_item_sum + ref_num_item].sum()
-                tar_seq_lens = seq_lens[cur_num_item_sum + ref_num_item]
-                tar_context_lens = context_lens[cur_num_item_sum + ref_num_item]
+        if layer_num in attn_mask_layer_lst and 19 in sample_task_ids:
+            
+            attn_weight = torch.zeros(x.shape[0]).to(device=x.device, dtype=x.dtype)
+            cur_seq_lens = cur_context_lens = cur_num_item_sum = 0
+            for num_item, task_id, sense_text_token_start_idx, sense_text_token_end_idx in zip(num_items, sample_task_ids, gt_sense_text_token_start_idx, gt_sense_text_token_end_idx):
+                if task_id == 19:
+                    ref_num_item = num_item - 1
+                    ref_seq_lens = cur_seq_lens + seq_lens[cur_num_item_sum: cur_num_item_sum + ref_num_item].sum()
+                    ref_context_lens = cur_context_lens + context_lens[cur_num_item_sum: cur_num_item_sum + ref_num_item].sum()
+                    tar_seq_lens = seq_lens[cur_num_item_sum + ref_num_item]
+                    tar_context_lens = context_lens[cur_num_item_sum + ref_num_item]
 
-                sample_grid_size_lst = grid_sizes[cur_num_item_sum: cur_num_item_sum + num_item].tolist()
-                f_ref, h_ref, w_ref = sample_grid_size_lst[0]
-                ref_seq_lens_first_frame = 1 * h_ref * w_ref
+                    sample_grid_size_lst = grid_sizes[cur_num_item_sum: cur_num_item_sum + num_item].tolist()
+                    f_ref, h_ref, w_ref = sample_grid_size_lst[0]
+                    ref_seq_lens_first_frame = 1 * h_ref * w_ref
 
-                q_ref = q[cur_seq_lens: cur_seq_lens + ref_seq_lens_first_frame].clone()
-                k_tar = k[ref_context_lens: ref_context_lens + tar_context_lens].clone()
-                v_tar = v[ref_context_lens: ref_context_lens + tar_context_lens].clone()
-                q_reshape = q_ref.unsqueeze(0).transpose(1, 2)
-                k_reshape = k_tar.unsqueeze(0).transpose(1, 2)
-                value_ones = torch.eye(k_tar.shape[0], device=k_tar.device, dtype=k_tar.dtype) 
-                attn_weight_tar = torch.nn.functional.scaled_dot_product_attention(
-                    q_reshape, k_reshape, value_ones, attn_mask=None, dropout_p=0.0, is_causal=False
-                )
-                attn_weight_tar = attn_weight_tar.mean(1)[0, :, sense_text_token_start_idx: sense_text_token_end_idx].mean(-1).clone()
+                    q_ref = q[cur_seq_lens: cur_seq_lens + ref_seq_lens_first_frame].clone()
+                    k_tar = k[ref_context_lens: ref_context_lens + tar_context_lens].clone()
+                    v_tar = v[ref_context_lens: ref_context_lens + tar_context_lens].clone()
+                    q_reshape = q_ref.unsqueeze(0).transpose(1, 2)
+                    k_reshape = k_tar.unsqueeze(0).transpose(1, 2)
+                    value_ones = torch.eye(k_tar.shape[0], device=k_tar.device, dtype=k_tar.dtype) 
+                    attn_weight_tar = torch.nn.functional.scaled_dot_product_attention(
+                        q_reshape, k_reshape, value_ones, attn_mask=None, dropout_p=0.0, is_causal=False
+                    )
+                    attn_weight_tar = attn_weight_tar.mean(1)[0, :, sense_text_token_start_idx: sense_text_token_end_idx].mean(-1).clone()
 
-                attn_weight[ref_seq_lens: ref_seq_lens + ref_seq_lens_first_frame] = attn_weight_tar.clone()
-            cur_seq_lens += seq_lens[cur_num_item_sum: cur_num_item_sum + num_item].sum()
-            cur_context_lens += context_lens[cur_num_item_sum: cur_num_item_sum + num_item].sum()
-            cur_num_item_sum += num_item
-    else:
-        attn_weight = None
-    return attn_weight
+                    attn_weight[ref_seq_lens: ref_seq_lens + ref_seq_lens_first_frame] = attn_weight_tar.clone()
+                cur_seq_lens += seq_lens[cur_num_item_sum: cur_num_item_sum + num_item].sum()
+                cur_context_lens += context_lens[cur_num_item_sum: cur_num_item_sum + num_item].sum()
+                cur_num_item_sum += num_item
+        else:
+            attn_weight = None
+        x = x.flatten(1)
+        x = gather_heads_scatter_seq(x, seq_dim=0, head_dim=1)  # pad inside
+        x = self.o(x)
 
-
+        return x, attn_weight
 def sense_text_cross_attn_map_loss_step(
     sense_text_cross_attn_map_tar_lst,
     gt_sense_contour_mask_lst,
@@ -149,7 +324,6 @@ class EditDiTBlock:
 
     def edit_block_forward(self, x, n_layer, layer_num, attn_mask_layer_lst, e, sample_seqlens, item_seqlens, num_items, sample_task_ids, gt_sense_text_token_start_idx, gt_sense_text_token_end_idx, grid_sizes, freqs, context, context_lens, cache, item_abs_pe_once=False, attn_weight=None, **kwargs):
         with amp.autocast(dtype=torch.float32, enabled=True):
-            # TODO: why must be float32?
             e = (self.modulation + e).chunk(6, dim=1)
             e = [ei.squeeze(1) for ei in e]
             assert e[0].dtype == torch.float32
@@ -190,12 +364,13 @@ class EditNaWanModelForward:
 
     Every layer is in ``attn_mask_layer_lst``, per-layer maps are expanded
     along the channel dim, appended, averaged across layers, and
-    unflattened back to per-item ``[t, h, w, c]`` lists.
+    unflattened back to per-element ``[t, h, w, c]`` lists.
     """
 
-    def forward_block_loop(self, x, e, grid_sizes, kwargs, na, gradient_checkpointing):
-        # sequence-parallel bookkeeping and the unpatchify image head are
-        # unrelated to the loss and omitted.
+    def forward_block_loop(self, x, e, grid_sizes, kwargs, gradient_checkpointing):
+        # sequence-parallel bookkeeping (gather_outputs /
+        # remove_seqeunce_parallel_padding) is unrelated to the loss and
+        # omitted; the unpatchify image head is kept below.
         n_layer = len(self.blocks)
         layer_num = 0
 
@@ -222,11 +397,13 @@ class EditNaWanModelForward:
         if len(self.attn_weight_lst) > 0:
             attn_weight = torch.stack(self.attn_weight_lst, dim=0).mean(dim=0)
 
-        # unflatten to a item list
-        x = na.unflatten(x, grid_sizes)  # list of [t, h, w, c]
+        # unflatten to an element list
+        x = unflatten(x, grid_sizes)  # list of [t, h, w, c]
         if attn_weight is not None:
-            attn_weight = na.unflatten(attn_weight, grid_sizes)  # list of [t, h, w, c]
+            attn_weight = unflatten(attn_weight, grid_sizes)  # list of [t, h, w, c]
 
+        # unpatchify
+        x = self.unpatchify(x, grid_sizes)
         if attn_weight is not None:
             return [u.float() for u in x], [u.float() for u in attn_weight]
         else:
@@ -272,36 +449,3 @@ def dit_forward_sense_text_cross_attn_maps(
             sense_text_cross_attn_map_tar_lst.append(sense_text_cross_attn_map_lst[cur_num_item_sum + num_item - 1])
             cur_num_item_sum += num_item
     return pred, sense_text_cross_attn_map_tar_lst
-
-# ---------------------------------------------------------------------------
-# Token-range lookup call site
-# ---------------------------------------------------------------------------
-
-def sense_text_token_range_lookup(
-    batch,
-    cross_attn_mask_sample_num,
-    text_encoder,
-    get_device,
-):
-    """Referring-expression token-range lookup from the collate loop.
-
-    ``find_specific_word`` locates the referring-expression token range in the
-    output caption; the first (at most) three valid hits are promoted to
-    task id 19 (the sense-text cross-attention-map samples). ``self.text_encoder``
-    is passed as ``text_encoder``.
-    """
-    gt_sense_text_token_start_idx = torch.zeros(len(batch), dtype=torch.long)
-    gt_sense_text_token_end_idx = torch.zeros(len(batch), dtype=torch.long)
-    for i, sample in enumerate(batch):
-        if sample["task_id"] == 9:
-            sense_text = sample["sense_text"]
-            output_caption = sample["online_caption"][-1]
-            if cross_attn_mask_sample_num < 3:
-                sense_text_token_start_idx, sense_text_token_end_idx = text_encoder.find_specific_word(output_caption, sense_text, get_device())
-                if sense_text_token_start_idx != -1 and sense_text_token_end_idx != -1 and sense_text_token_end_idx > sense_text_token_start_idx:
-                    gt_sense_text_token_start_idx[i] = sense_text_token_start_idx
-                    gt_sense_text_token_end_idx[i] = sense_text_token_end_idx
-
-                    sample["task_id"] = 19
-                    cross_attn_mask_sample_num += 1
-    return gt_sense_text_token_start_idx, gt_sense_text_token_end_idx, batch

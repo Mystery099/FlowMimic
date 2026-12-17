@@ -15,18 +15,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import torch
 
 from data_paradigm import (
-    CmGenerator_id_insert,
-    CmGenerator_id_replace,
-    CmGenerator_id_replace_cloth,
-    CmGenerator_ref_sin,
+    WarpFieldGenerator_id_insert,
+    WarpFieldGenerator_id_replace,
+    WarpFieldGenerator_id_replace_cloth,
+    WarpFieldGenerator_ref_sin,
     VERSION_TO_DATASET,
 )
 
 GENERATORS = (
-    CmGenerator_ref_sin,
-    CmGenerator_id_insert,
-    CmGenerator_id_replace,
-    CmGenerator_id_replace_cloth,
+    WarpFieldGenerator_ref_sin,
+    WarpFieldGenerator_id_insert,
+    WarpFieldGenerator_id_replace,
+    WarpFieldGenerator_id_replace_cloth,
 )
 
 C, H, W = 3, 64, 64

@@ -6,7 +6,7 @@ stretch) composed with an elastic, distortion-like displacement field, builds a
 per-frame sampling grid and inverse-samples the image with ``grid_sample`` to
 synthesise the paired "distorted -> restored" video.
 
-Ported from the reference implementation; the class name ``dedistore`` is kept
+Ported from the repository implementation; the class name ``dedistore`` is kept
 as-is to match the original source.
 """
 

@@ -202,7 +202,7 @@ def scale_param(a, b, s):
         scale_param(a, b, s) = a + (b - a) * s
 
     Paper / implementation: ``s`` is the frame-length scale factor in [0,1]; this
-    is the paper's affine map, matching the reference implementation
+    is the paper's affine map, matching the repository implementation
     ``scale_param(min_val, max_val, factor) = min_val + (max_val - min_val)*factor``.
     """
     return a + (b - a) * s

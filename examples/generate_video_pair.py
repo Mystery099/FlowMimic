@@ -182,11 +182,11 @@ def main(argv=None):
         return 0
     try:
         import torch
-        from data_paradigm.generators import CmGenerator_ref_sin
+        from data_paradigm.generators import WarpFieldGenerator_ref_sin
     except ImportError as error:
         parser.exit(2, "Missing example dependency: " + str(error) + "\n"
                     "Run: python -m pip install -r examples/requirements-data-paradigm.txt\n")
-    generator = CmGenerator_ref_sin()
+    generator = WarpFieldGenerator_ref_sin()
     if args.motion_type not in generator.motion_params:
         parser.error("unknown --motion-type; use --list-motions to see supported values")
     if args.motion_params:

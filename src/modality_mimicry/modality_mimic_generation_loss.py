@@ -54,6 +54,7 @@ def modality_mimic_generation_sample_replace(
     contribute to the mimicry alignment itself.
     """
     use_mimic_latent_loss = 0
+    # config default: mimic_latent_kl_num = 1
     for i, sample in enumerate(total_batch):
         if i >= video_batch_size and i < video_batch_size + config.training.mimic_latent_kl_num and t2v_step_num % config.training.mimic_latent_loss_interval == 0 and config.training.use_latent_kl_loss == True:
             use_mimic_latent_loss = 1

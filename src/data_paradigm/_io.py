@@ -1,7 +1,7 @@
 """Public local Parquet dataset and edit-formatter re-exports.
 
 ``data_paradigm._base`` re-exports these names so every dataset and reader keeps a
-single public import path. The reference implementation read internal object-store
+single public import path. The repository implementation read internal object-store
 shards through ``common.*`` helpers and HDFS paths; this port reads plain local
 Parquet files instead.
 

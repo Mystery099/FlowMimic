@@ -163,7 +163,7 @@ class EditImageShotsDataset_sense_contour(ParquetDataset):
         if len(items) > 5:
             ori_mask = items[-1].image
 
-            sense_text = items[-2]
+            sense_text = items[-2] # referring expression
             items = items[:-2].copy()
         else:
             sense_text = None
@@ -381,7 +381,7 @@ class EditImageShotsDatasetNf_sense_contour(ParquetDataset):
         if len(items) > 5:
             ori_mask = items[-1].image
 
-            sense_text = items[-2]
+            sense_text = items[-2] # referring expression
             items = items[:-2].copy()
         else:
             sense_text = None
