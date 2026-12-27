@@ -64,7 +64,7 @@ More methods to be organized and refactored.
 
 The code are extracted from the edited Wan2.1 modules under
 `utils/dependencies/Wan2_1/wan/modules/`: the Separate 3D RoPE from
-`rope_func.py` (`edit_na_rope3d_by_item` and its dependencies); the
+`rope_func.py` (`edit_na_separate_3d_rope` and its dependencies); the
 reference-inject mask from `attn_func.py` (`edit_self_attn_forward`); the
 element identity encoding from `na_model_edit.py` (`item_abs_pe` construction
 and single-use injection) and `attn_func.py` (the per-block Q/K addition).

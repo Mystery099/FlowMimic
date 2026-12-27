@@ -1,4 +1,4 @@
-"""VideoParquetDatasetSingleShotWanEditOutpaintRegion (paper §3.6, Video Expanding / Inpaint/ Outpaint / I2V Task).
+"""VideoParquetDatasetWanEditInpaintingExpandingI2V (paper §3.6, Video Expanding / Inpaint/ Outpaint / I2V Task).
 """
 import io
 import json
@@ -17,12 +17,12 @@ from torchvision.transforms.functional import to_tensor
 import random
 from common.logger import get_logger
 from common.seed import local_seed
-from data.mogao.common.parquet_dataset import ParquetDataset
+from data.common.parquet_dataset import ParquetDataset
 from data.text.samplers.sampler import TextFrequencySampler, TextProbabilitySampler, TextSampler
 from data.video.samplers.frames import AllFrameSampler, FrameSampler
 
 
-class VideoParquetDatasetSingleShotWanEditInpaintingExpandingI2V(ParquetDataset): 
+class VideoParquetDatasetWanEditInpaintingExpandingI2V(ParquetDataset): 
     """
     Video parquet dataset.
 
@@ -333,7 +333,7 @@ class VideoParquetDatasetSingleShotWanEditInpaintingExpandingI2V(ParquetDataset)
                 yield results
             except Exception as ex:
                 # self.logger.warning(
-                #     f"VideoParquetDatasetSingleShotWanEditInpaintingExpandingI2V got unexpected expcetion: {ex}\n"
+                #     f"VideoParquetDatasetWanEditInpaintingExpandingI2V got unexpected exception: {ex}\n"
                 #     f"{traceback.format_exc()}"
                 #     f" from {sample_dataset_state.shard}"
                 # )

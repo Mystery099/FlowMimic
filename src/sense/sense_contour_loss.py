@@ -6,11 +6,16 @@ step, plus the called ``convert_from_pred`` / ``convert_to_pred``
 implementations and the collate-loop mask / token-range lookup. The
 interleaved sense-text cross-attention-map block is omitted here; it lives
 in ``sense_text_cross_attn_map_loss.py``.
+
+Extracted from the repository project code
+(``projects/wan2_1/train_wan_uive.py``, the ``loss_sense_contour`` block
+and the ``edit_training_step`` call).
 """
 
 import torch
 import torch.cuda.amp as amp  # needed by the DiT forward below
 import torch.nn.functional as F
+from torch import Tensor
 
 
 # ---------------------------------------------------------------------------
@@ -62,28 +67,120 @@ def sense_contour_mask_lookup(
 
 
 def editing_region_aware_sense_contour_loss(
-    config,
-    sample_task_ids,
+    self,
+    step: int,
+    *,
+    latents: Tensor,
+    item_latents_shapes: Tensor,
+    latents_noised: Tensor,
+    noises: Tensor,
+    num_items: Tensor,
+    sample_task_ids: Tensor,
+    gt_sense_text_token_start_idx: Tensor,
+    gt_sense_text_token_end_idx: Tensor,
+    timesteps: Tensor,
+    text_embeds: Tensor,
+    text_lens: Tensor,
+    seq_lens_patchify: Tensor,
+    seq_lens: Tensor,
+    target_seqlens: Tensor,
     gt_sense_contour_mask_lst,
-    target_latents_pred,
-    noises_pred,
-    target_latents,
-    target_noises,
-    target_latents_shape,
-    timesteps_repeated,
+    config,
+    dit,
     na,
+    rearrange,
     schedule,
+    pred_type,
+    **kwargs,
 ):
-    """Editing-region-aware Sense Contour Loss from the training step.
+    """Editing-region-aware Sense Contour Loss, the necessary parts of ``edit_training_step`` of commit ``debccfa`` (paired with Wan2_1 ``229d2882``).
 
-    Mask application, masked MSE, per-sample averaging over the
-    sense-positive samples only. The interleaved sense-text
-    cross-attention-map block is omitted; it lives in
-    ``sense_text_cross_attn_map_loss.py``. ``self.config`` is passed as
-    ``config``, ``self.schedule`` as ``schedule``. The total-objective term
-    is ``loss_sense_contour_weight * loss_sense_contour``, which is why the
-    weight is returned alongside the loss.
+    Kept verbatim: the unflatten / rearrange preamble, the DiT call under
+    ``amp.autocast`` returning ``pred, sense_text_cross_attn_map_lst``, the
+    ``pred`` rearrangement / flattening, the per-sample target assembly
+    with the ``convert_from_pred`` conversion to z_0, and the
+    ``loss_sense_contour`` block below (mask application, masked MSE,
+    per-sample averaging over the sense-positive samples only). The rest
+    of the training step (the attn-mask-outside loss, the sense-text
+    cross-attention-map extraction, the mimic blocks, the other loss
+    blocks and the total-loss line) is omitted, and the parameters are
+    reduced accordingly. ``self.config`` is passed as ``config``,
+    ``self.dit`` as ``dit``, ``self.schedule`` as ``schedule``, and
+    ``self.sampler.prediction_type`` as ``pred_type``. The
+    total-objective term is ``loss_sense_contour_weight *
+    loss_sense_contour``, which is why the weight is returned alongside
+    the loss.
     """
+    text_embeds = na.unflatten(text_embeds, text_lens)
+    latents_shapes = na.unflatten(item_latents_shapes, num_items.unsqueeze(-1))
+    item_seqlens = item_latents_shapes.prod(-1)
+    # noises = na.unflatten(noises, target_seqlens.unsqueeze(-1))
+
+    latents_noised_item_unflatten = na.unflatten(latents_noised, item_latents_shapes)
+    latents_noised_item_unflatten = [
+        rearrange(t, "t h w c -> c t h w") for t in latents_noised_item_unflatten
+    ]
+
+    sense_text_cross_attn_map_lst = None
+
+    with amp.autocast(dtype=torch.bfloat16):
+        pred, sense_text_cross_attn_map_lst = dit(
+            x=latents_noised_item_unflatten,
+            t=timesteps,
+            context=text_embeds,
+            sample_seqlens=seq_lens_patchify,
+            num_items=num_items,
+            sample_task_ids=sample_task_ids,
+            gt_sense_text_token_start_idx=gt_sense_text_token_start_idx,
+            gt_sense_text_token_end_idx=gt_sense_text_token_end_idx,
+        )
+
+    pred = [rearrange(t, "c t h w -> t h w c") for t in pred]
+    pred, _ = na.flatten(pred)
+
+    # convert
+    # extract the outputs at the target positions
+    noises = na.unflatten(noises, seq_lens.unsqueeze(-1))  # by sample
+
+    target_preds = []
+    target_latents_noised = []
+    target_noises = []
+
+    target_latents = []
+    target_latents_shape = []  # each element shape=(3,)
+    cum_seqlens = F.pad(torch.cumsum(seq_lens, dim=0), (1, 0)).int()
+
+    for i in range(len(target_seqlens)):
+        # for each sample
+        start = cum_seqlens[i]
+        end = cum_seqlens[i + 1]
+        target_seqlen = target_seqlens[i]
+
+        target_preds.append(pred[start:end][-target_seqlen:])
+        target_latents_noised.append(latents_noised[start:end][-target_seqlen:])
+        target_noises.append(noises[i][-target_seqlen:])
+
+        target_latents.append(latents[start:end][-target_seqlen:])
+        target_latents_shape.append(latents_shapes[i][-1])  # the last shot is the target
+
+    target_latents_shape = torch.stack(target_latents_shape, dim=0)  # (num_items, 3)
+
+    target_latents_noised = torch.cat(target_latents_noised, dim=0)
+    target_noises = torch.cat(target_noises, dim=0)
+    target_latents = torch.cat(target_latents, dim=0)
+
+    target_item_ind = torch.cumsum(num_items, dim=0).int() - 1
+    target_timesteps = timesteps[target_item_ind]
+    timesteps_repeated = target_timesteps.repeat_interleave(target_seqlens)
+
+    target_preds = torch.cat(target_preds, dim=0)
+    target_latents_pred, noises_pred = schedule.convert_from_pred(
+        pred=target_preds,  # model output
+        pred_type=pred_type,
+        x_t=target_latents_noised,  # noised latent
+        t=timesteps_repeated,  # same shape as the flattened pred
+    )  # target_latents_pred is the estimated z_0
+
     loss_sense_contour = 0.0
     loss_sense_contour_weight = config.training.get("loss_sense_contour_weight", 0.5)
     if config.training.get("ref_timesteps", "none") == "none":
@@ -217,101 +314,3 @@ def convert_to_pred(A_fn, B_fn, x_0, x_T, t, pred_type):
     if pred_type == 'v_lerp':
         return x_T - x_0
     raise NotImplementedError
-
-
-# ---------------------------------------------------------------------------
-# Training-step call site
-# ---------------------------------------------------------------------------
-
-def dit_forward_sense_contour_pred_to_z0(
-    dit,
-    latents_noised_item_unflatten,
-    timesteps,
-    text_embeds,
-    seq_lens_patchify,
-    num_items,
-    sample_task_ids,
-    gt_sense_text_token_start_idx,
-    gt_sense_text_token_end_idx,
-    latents_noised,
-    noises,
-    latents,
-    latents_shapes,
-    target_seqlens,
-    cum_seqlens,
-    schedule,
-    pred_type,
-    na,
-    rearrange,
-):
-    """DiT forward and target assembly -> z_0 from the training step.
-
-    The same shared ``edit_training_step`` call used by the sense-text loss
-    in ``sense_text_cross_attn_map_loss.py``. Per-sample target assembly
-    and ``convert_from_pred`` -> z_0. ``self.dit`` is passed as ``dit``,
-    ``self.schedule`` as ``schedule``, and
-    ``self.sampler.prediction_type`` as ``pred_type``. ``cum_seqlens`` is
-    computed by the caller with
-    ``F.pad(torch.cumsum(seq_lens, dim=0), (1, 0)).int()``. The returned
-    values feed ``editing_region_aware_sense_contour_loss``.
-    """
-    with amp.autocast(dtype=torch.bfloat16):
-        pred, sense_text_cross_attn_map_lst = dit(
-            x=latents_noised_item_unflatten,
-            t=timesteps,
-            context=text_embeds,
-            sample_seqlens=seq_lens_patchify, 
-            num_items=num_items,
-            sample_task_ids=sample_task_ids,
-            gt_sense_text_token_start_idx=gt_sense_text_token_start_idx,
-            gt_sense_text_token_end_idx=gt_sense_text_token_end_idx,
-        )
-
-    pred = [rearrange(t, "c t h w -> t h w c") for t in pred]
-    pred, _ = na.flatten(pred)
-
-    target_preds = []
-    target_latents_noised = []
-    target_noises = []
-
-    target_latents = []
-    target_latents_shape = []  # each element shape=(3,)
-
-    for i in range(len(target_seqlens)):
-        # for each sample
-        start = cum_seqlens[i]
-        end = cum_seqlens[i + 1]
-        target_seqlen = target_seqlens[i]
-
-        target_preds.append(pred[start:end][-target_seqlen:])
-        target_latents_noised.append(latents_noised[start:end][-target_seqlen:])
-        target_noises.append(noises[i][-target_seqlen:])
-
-        target_latents.append(latents[start:end][-target_seqlen:])
-        target_latents_shape.append(latents_shapes[i][-1])  # the last shot is the target
-
-    target_latents_shape = torch.stack(target_latents_shape, dim=0)  # (num_items, 3)
-
-    target_latents_noised = torch.cat(target_latents_noised, dim=0)
-    target_noises = torch.cat(target_noises, dim=0)
-    target_latents = torch.cat(target_latents, dim=0)
-
-    target_item_ind = torch.cumsum(num_items, dim=0).int() - 1
-    target_timesteps = timesteps[target_item_ind]
-    timesteps_repeated = target_timesteps.repeat_interleave(target_seqlens)
-
-    target_preds = torch.cat(target_preds, dim=0)
-    target_latents_pred, noises_pred = schedule.convert_from_pred(
-        pred=target_preds,  # model output
-        pred_type=pred_type,
-        x_t=target_latents_noised,  # noised latent
-        t=timesteps_repeated,  # same shape as the flattened pred
-    )  # target_latents_pred is the estimated z_0
-    return (
-        target_latents_pred,
-        noises_pred,
-        target_latents_shape,
-        timesteps_repeated,
-        target_latents,
-        target_noises,
-    )

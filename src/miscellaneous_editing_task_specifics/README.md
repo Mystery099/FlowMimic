@@ -62,7 +62,7 @@ branches and the dataset reader:
 
 [`video_inpainting_expanding_i2v_dataset.py`](video_inpainting_expanding_i2v_dataset.py) — the original data-pipeline reader
 
-- `VideoParquetDatasetSingleShotWanEditInpaintingExpandingI2V` — the most original
+- `VideoParquetDatasetWanEditInpaintingExpandingI2V` — the most original
   source that constructs the outpaint-region and expand-video samples
   consumed by the trainer branches above (kept verbatim, its project-internal
   imports retained); its `__iter__` builds the `outpaint_region` /

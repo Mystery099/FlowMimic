@@ -21,9 +21,14 @@ sense-positive samples only.
 ## File
 
 [`sense_contour_loss.py`](sense_contour_loss.py) contains
-`editing_region_aware_sense_contour_loss` (init and weight, mask
-application, masked MSE, per-sample averaging) and its collate-loop call
-site `sense_contour_mask_lookup` (the task-9 `ori_mask` collection, the
+`editing_region_aware_sense_contour_loss` — the necessary parts of
+`edit_training_step` kept verbatim (the unflatten / rearrange preamble,
+the DiT call returning `pred, sense_text_cross_attn_map_lst`, the `pred`
+flattening, the per-sample target assembly with `convert_from_pred` →
+z_0, and the `loss_sense_contour` block: init and weight, mask
+application, masked MSE, per-sample averaging over the sense-positive
+samples only) — and its collate-loop call site
+`sense_contour_mask_lookup` (the task-9 `ori_mask` collection, the
 referring-token range lookup with promotion to task id 19, and the
 per-sample task-id collection). The interleaved sense-text
 cross-attention-map block is omitted here; it lives in

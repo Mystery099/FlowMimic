@@ -18,61 +18,61 @@ Evolution index — the exploration (``dfc76d1`` onwards;
 each commit below is a section of the exploration; commits with no pipeline
 change carry a note only):
 
-    dfc76d1  04-17  chore: add latent batch yaml     batch-manner
-    5a2b9a2  04-17  chore: adapt the former          KL and MSE merged under
-                                                     one batched gate
-    69366e7  04-24  chore: loss and frequency        3/4 cap; the extreme
-                                                     settings begin:
-                                                     latent_batch_interval = 1,
-                                                     the Jensen-Shannon (JS)
-                                                     divergence and the
-                                                     Hellinger distance
-                                                     incorporated as additional
-                                                     loss measures, and the
-                                                     modality mimic generation
-                                                     loss weight beyond an
-                                                     extreme threshold
-    08ade22  04-24  fix: add necessary file          (helper.py only)
-    04fcb92  04-27  chore: corr. frame latents       3/4 cap restored,
-                                                     frame-latent VAE branch
-    deb77e7  04-28  chore: non dis.                  discrete inline / class
-                                                     selection
-    36a209a  04-28  fix: corr. frame latents         replace bound, frame-latent
-                                                     sampling methods
-    e08c5b7  04-28  fix: non dis.                    (helper.py only)
-    e627d8c  04-29  chore: not use diffus. loss      flow-matching-loss
-                                                     exclusion
-    6a6b6dd  05-02  fix: clamp                       inline discrete form
-                                                     removed
-    1a80a61  05-02  fix: false                       three-switch gates, KL
-                                                     call moved out
-    a1cd94a  05-02  fix: ent.                        (helper.py only)
-    8ec7f88  05-03  fix: gentle                      (helper.py only)
-    46dcf96  05-05  fix: ent.                        KL (loss, domination)
-                                                     pair with the step
-    ee2342a  05-06  fix: tem.                        (helper.py only)
-    e9246a0  05-07  chore: lavan normalization       Lavan normalization in
-                                                     the construction
-    1e67fb9  05-07  chore: cont w add weight         KL weight annealing
-    3ffb8cd  05-07  fix: cont w add weight           anneal rewritten (linear /
-                                                     cosine, clamped)
-    f5875bf  05-07  fix: cont w add weight           anneal progress fixed
-    806e1c7  05-07  fix: cont w add weight           anneal cosine blend fixed
-    f848390  05-08  chore: lavan regular.            max-logit regularization
-                                                     in the construction
-    7692969  05-10  fix: not effect on y             (kl, regular, domination)
-                                                     triple
-    be892f0  05-12  fix: loss/domination             domination default
-    76c7f8c  05-12  chore: only concat first frame   use_kl_first_frame_repeat
-                    latents                         pairing (the video side
-                                                     repeats the first frame
-                                                     kl_num times); replace
-                                                     bound fixed
-    cc62ebd  05-14  chore: consequent latent         random replace percentage,
-                                                     consecutive sampling
-    2a87302  05-16  fix: para.                       single_pro reshaping
-    29d9d64  05-16  chore: add dim.                  additive-dimension column,
-                                                     reference state
+    dfc76d1  2025-04-17  chore: add latent batch yaml     batch-manner
+    5a2b9a2  2025-04-17  chore: adapt the former          KL and MSE merged under
+                                                          one batched gate
+    69366e7  2025-04-24  chore: loss and frequency        3/4 cap; the extreme
+                                                          settings begin:
+                                                          latent_batch_interval = 1,
+                                                          the Jensen-Shannon (JS)
+                                                          divergence and the
+                                                          Hellinger distance
+                                                          incorporated as additional
+                                                          loss measures, and the
+                                                          modality mimic generation
+                                                          loss weight beyond an
+                                                          extreme threshold
+    08ade22  2025-04-24  fix: add necessary file          (helper.py only)
+    04fcb92  2025-04-27  chore: corr. frame latents       3/4 cap restored,
+                                                          frame-latent VAE branch
+    deb77e7  2025-04-28  chore: non dis.                  discrete inline / class
+                                                          selection
+    36a209a  2025-04-28  fix: corr. frame latents         replace bound, frame-latent
+                                                          sampling methods
+    e08c5b7  2025-04-28  fix: non dis.                    (helper.py only)
+    e627d8c  2025-04-29  chore: not use diffus. loss      flow-matching-loss
+                                                          exclusion
+    6a6b6dd  2025-05-02  fix: clamp                       inline discrete form
+                                                          removed
+    1a80a61  2025-05-02  fix: false                       three-switch gates, KL
+                                                          call moved out
+    a1cd94a  2025-05-02  fix: ent.                        (helper.py only)
+    8ec7f88  2025-05-03  fix: gentle                      (helper.py only)
+    46dcf96  2025-05-05  fix: ent.                        KL (loss, domination)
+                                                          pair with the step
+    ee2342a  2025-05-06  fix: tem.                        (helper.py only)
+    e9246a0  2025-05-07  chore: lavan normalization       Lavan normalization in
+                                                          the construction
+    1e67fb9  2025-05-07  chore: cont w add weight         KL weight annealing
+    3ffb8cd  2025-05-07  fix: cont w add weight           anneal rewritten (linear /
+                                                          cosine, clamped)
+    f5875bf  2025-05-07  fix: cont w add weight           anneal progress fixed
+    806e1c7  2025-05-07  fix: cont w add weight           anneal cosine blend fixed
+    f848390  2025-05-08  chore: lavan regular.            max-logit regularization
+                                                          in the construction
+    7692969  2025-05-10  fix: not effect on y             (kl, regular, domination)
+                                                          triple
+    be892f0  2025-05-12  fix: loss/domination             domination default
+    76c7f8c  2025-05-12  chore: only concat first frame   use_kl_first_frame_repeat
+                         latents                         pairing (the video side
+                                                          repeats the first frame
+                                                          kl_num times); replace
+                                                          bound fixed
+    cc62ebd  2025-05-14  chore: consequent latent         random replace percentage,
+                                                          consecutive sampling
+    2a87302  2025-05-16  fix: para.                       single_pro reshaping
+    29d9d64  2025-05-16  chore: add dim.                  additive-dimension column,
+                                                          reference state
 
 Layout: each commit is one section in commit order; historical forms
 carry the commit hash in the function name.
@@ -1861,6 +1861,13 @@ def mimicry_single_pro_reshape_2a87302(image_latents_concatenate, first_video_ra
 # ``use_hellinger_loss`` (the Hellinger class call) — all defaulting to
 # True in the config, so the JS / Hellinger losses are
 # active here (``mimicry_measure_losses`` below).
+# The add-dim strategy is effective in both post-training scenarios —
+# starting post-training from scratch and continuing post-training from
+# a post-trained model that already exhibits extreme distributions: in
+# either case, while keeping the improved photorealism / cinematic
+# realism / aesthetics of the images, it avoids (or removes) the
+# distribution extreme values and the associated black blocks at the
+# image corners.
 # ---------------------------------------------------------------------------
 
 def mimicry_add_dim_column_29d9d64(

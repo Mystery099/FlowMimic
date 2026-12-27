@@ -3,10 +3,17 @@
 Implements the Sense Text Cross Attention Map Loss: the referring-token
 range lookup, the attention-map capture in the cross-attention forward,
 the per-sample outside-minus-inside objective and the batch aggregation.
+
+Extracted from the repository project code
+(``projects/wan2_1/train_wan_uive.py``, the
+``loss_sense_text_cross_attn_map`` block and the ``edit_training_step``
+call).
 """
 
 import torch
+import torch.cuda.amp as amp
 import torch.nn.functional as F
+from torch import Tensor
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +188,19 @@ class T5EncoderModel:
 
 
 class NaWanT2VCrossAttention(WanT2VCrossAttention):
+    """Wan2_1 submodule ``NaWanT2VCrossAttention`` (``wan/modules/na_model.py``).
+
+    The whole class kept verbatim: when the current block is in
+    ``attn_mask_layer_lst`` and the batch contains a task 19 sample, the
+    reference first-frame visual tokens serve as queries against the target
+    text-context keys, the score map is computed with
+    ``scaled_dot_product_attention`` against a ``value_ones`` tensor,
+    reduced per query position by ``.mean(1)[0, :,
+    sense_text_token_start_idx: sense_text_token_end_idx].mean(-1)`` (mean
+    over heads, mean over the referring-token range) and written into the
+    reference first-frame token slots; the cross-attention returns
+    ``x, attn_weight``.
+    """
     def __init__(
         self,
         dim,
@@ -263,15 +283,71 @@ class NaWanT2VCrossAttention(WanT2VCrossAttention):
 
         return x, attn_weight
 def sense_text_cross_attn_map_loss_step(
-    sense_text_cross_attn_map_tar_lst,
+    self,
+    step: int,
+    *,
+    item_latents_shapes: Tensor,
+    latents_noised: Tensor,
+    num_items: Tensor,
+    sample_task_ids: Tensor,
+    gt_sense_text_token_start_idx: Tensor,
+    gt_sense_text_token_end_idx: Tensor,
+    timesteps: Tensor,
+    text_embeds: Tensor,
+    text_lens: Tensor,
+    seq_lens_patchify: Tensor,
     gt_sense_contour_mask_lst,
-    sample_task_ids,
-    loss_weight=1.0,
+    dit,
+    na,
+    rearrange,
+    loss_weight: float = 1.0,
+    **kwargs,
 ):
-    """Per-sample outside-minus-inside objective + aggregation.
+    """Sense Text Cross Attention Map Loss, the necessary parts of ``edit_training_step`` of commit ``debccfa`` (paired with Wan2_1 ``229d2882``).
 
-    Mean over sense-positive samples.
+    Kept verbatim: the unflatten / rearrange preamble, the DiT call under
+    ``amp.autocast`` returning ``pred, sense_text_cross_attn_map_lst``, the
+    ``pred`` rearrangement / flattening, the per-sample target-map
+    extraction (``sense_text_cross_attn_map_tar_lst`` keeps, per sample,
+    the score map of its last (target) item), and the
+    ``loss_sense_text_cross_attn_map`` block below (the per-sample
+    outside-minus-inside objective, averaged over the sense-positive
+    samples). The rest of the training step is omitted, and the parameters
+    are reduced accordingly. ``self.dit`` is passed as ``dit``.
     """
+    text_embeds = na.unflatten(text_embeds, text_lens)
+    latents_shapes = na.unflatten(item_latents_shapes, num_items.unsqueeze(-1))
+    item_seqlens = item_latents_shapes.prod(-1)
+
+    latents_noised_item_unflatten = na.unflatten(latents_noised, item_latents_shapes)
+    latents_noised_item_unflatten = [
+        rearrange(t, "t h w c -> c t h w") for t in latents_noised_item_unflatten
+    ]
+
+    sense_text_cross_attn_map_lst = None
+
+    with amp.autocast(dtype=torch.bfloat16):
+        pred, sense_text_cross_attn_map_lst = dit(
+            x=latents_noised_item_unflatten,
+            t=timesteps,
+            context=text_embeds,
+            sample_seqlens=seq_lens_patchify, 
+            num_items=num_items,
+            sample_task_ids=sample_task_ids,
+            gt_sense_text_token_start_idx=gt_sense_text_token_start_idx,
+            gt_sense_text_token_end_idx=gt_sense_text_token_end_idx,
+        )
+
+    pred = [rearrange(t, "c t h w -> t h w c") for t in pred]
+    pred, _ = na.flatten(pred)
+
+    sense_text_cross_attn_map_tar_lst = []
+    if sense_text_cross_attn_map_lst is not None:
+        cur_num_item_sum = 0
+        for num_item in num_items:
+            sense_text_cross_attn_map_tar_lst.append(sense_text_cross_attn_map_lst[cur_num_item_sum + num_item - 1])
+            cur_num_item_sum += num_item
+
     loss_sense_text_cross_attn_map = 0.0
 
     loss_sense_text_cross_attn_map_weight = loss_weight
@@ -310,9 +386,6 @@ def sense_text_cross_attn_map_loss_step(
 # ---------------------------------------------------------------------------
 # Model-side plumbing (na_model_edit.py)
 # ---------------------------------------------------------------------------
-
-import torch.cuda.amp as amp
-
 
 class EditDiTBlock:
     """Holds ``edit_block_forward``.
@@ -408,44 +481,3 @@ class EditNaWanModelForward:
             return [u.float() for u in x], [u.float() for u in attn_weight]
         else:
             return [u.float() for u in x], None
-
-
-# ---------------------------------------------------------------------------
-# Training-step call site
-# ---------------------------------------------------------------------------
-
-def dit_forward_sense_text_cross_attn_maps(
-    dit, latents_noised_item_unflatten, timesteps, text_embeds,
-    seq_lens_patchify, num_items, sample_task_ids,
-    gt_sense_text_token_start_idx, gt_sense_text_token_end_idx,
-    na, rearrange,
-):
-    """Dit call + target-map assembly from the training step.
-
-    passed as ``dit``; ``amp``/``na``/``rearrange`` come from the original
-    module. The surrounding latent plumbing is omitted.
-    """
-    sense_text_cross_attn_map_lst = None
-
-    with amp.autocast(dtype=torch.bfloat16):
-        pred, sense_text_cross_attn_map_lst = dit(
-            x=latents_noised_item_unflatten,
-            t=timesteps,
-            context=text_embeds,
-            sample_seqlens=seq_lens_patchify,
-            num_items=num_items,
-            sample_task_ids=sample_task_ids,
-            gt_sense_text_token_start_idx=gt_sense_text_token_start_idx,
-            gt_sense_text_token_end_idx=gt_sense_text_token_end_idx,
-        )
-
-    pred = [rearrange(t, "c t h w -> t h w c") for t in pred]
-    pred, _ = na.flatten(pred)
-
-    sense_text_cross_attn_map_tar_lst = []
-    if sense_text_cross_attn_map_lst is not None:
-        cur_num_item_sum = 0
-        for num_item in num_items:
-            sense_text_cross_attn_map_tar_lst.append(sense_text_cross_attn_map_lst[cur_num_item_sum + num_item - 1])
-            cur_num_item_sum += num_item
-    return pred, sense_text_cross_attn_map_tar_lst

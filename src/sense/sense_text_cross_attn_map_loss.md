@@ -27,10 +27,10 @@ editing instruction.
 The full thread is visible in the file, top to bottom: the token-range
 matcher (`T5EncoderModel.find_specific_word`) → the map capture inside
 the full cross-attention forward (`NaWanT2VCrossAttention.forward`) →
-the per-step loss (`sense_text_cross_attn_map_loss_step`) → the
-model-side plumbing (`EditDiTBlock` / `EditNaWanModelForward`) → the
-training-step call site (`dit_forward_sense_text_cross_attn_maps`,
-which keeps only the target element's map per sample) → the collate-loop
+the per-step loss (`sense_text_cross_attn_map_loss_step`, whose necessary
+parts of `edit_training_step` include the DiT call and keep only the
+target element's map per sample) → the
+model-side plumbing (`EditDiTBlock` / `EditNaWanModelForward`) → the collate-loop
 call site (`sense_text_token_range_lookup`, where `find_specific_word`
 is called to locate the referring expression and promote the first
 three valid RES samples to task id 19).
@@ -57,20 +57,21 @@ three valid RES samples to task id 19).
   the reference first-frame × target text scores are recomputed with
   `scaled_dot_product_attention`, averaged over heads and the
   referring-token range, and returned as the per-layer map.
-- `sense_text_cross_attn_map_loss_step` — computes the per-sample
+- `sense_text_cross_attn_map_loss_step` — the necessary parts of
+  `edit_training_step` kept verbatim (the unflatten / rearrange preamble,
+  the DiT call returning `pred, sense_text_cross_attn_map_lst`, the `pred`
+  flattening and the per-sample target-map extraction, which keeps only
+  the target element's map per sample), followed by the per-sample
   outside-minus-inside objective for the sense-task samples (task id
   `9` / `19`; the `19` branch uses the captured map, with
-  the ×2 bilinear upsample of the half-resolution map) and averages over the
-  sense-positive samples of the batch.
+  the ×2 bilinear upsample of the half-resolution map) and the averaging
+  over the sense-positive samples of the batch.
 - `EditDiTBlock.edit_block_forward` — the
   DiT block pass that threads `gt_sense_text_token_start_idx/end_idx` into
   the cross-attention and returns the captured map.
 - `EditNaWanModelForward.forward_block_loop` — every layer is placed in
   `attn_mask_layer_lst`, per-layer maps are expanded along the channel dim,
   averaged across layers, and unflattened to per-element `[t, h, w, c]` lists.
-- `dit_forward_sense_text_cross_attn_maps` — the training-step call of the
-  DiT that
-  receives the per-element maps and keeps only the target element's map per sample.
 - `sense_text_token_range_lookup` — the collate-loop call site: for each
   task-9 sample, `find_specific_word` locates the referring-expression
   token range in the output caption; the first (at most) three valid hits

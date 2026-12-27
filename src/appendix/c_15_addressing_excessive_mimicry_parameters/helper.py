@@ -25,33 +25,33 @@ evolves the helper classes through these commits (helper changes only;
 the ``train.py`` changes are in
 ``modality_mimicry_with_excessive_mimicry_parameters.py``):
 
-    08ade22  04-24  fix: add necessary file       first JS / Hellinger classes
-    deb77e7  04-28  non dis.                      continuous Gaussian KL / JS /
-                                                  Hellinger classes introduced
-                                                  (dim=0 means)
-    e08c5b7  04-28  fix: non dis.                 continuous means per frame
-                                                  (dim=-1)
-    6a6b6dd  05-02  fix: clamp                    Lavan clamp-and-renormalize
-                                                  classes introduced
-    a1cd94a  05-02  fix: ent.                     Lavan temperature scaling,
-                                                  1e-8 clamp, inline entropy
-    8ec7f88  05-03  fix: gentle                   Lavan rolled back to the
-                                                  plain forms
-    46dcf96  05-05  fix: ent.                     Violet (temperature /
-                                                  entropy) and Lilac (custom
-                                                  softmax) introduced
-    ee2342a  05-06  fix: tem.                     Violet schedule methods
-                                                  (cosine / linear / constant)
-    e9246a0  05-07  lavan normalization           Lavan normalization and the
-                                                  domination monitor
-    f848390  05-08  lavan regular.                Lavan max-logit
-                                                  regularization
-    be892f0  05-12  fix: loss/domination          x-side normalization /
-                                                  regularization only; the
-                                                  ``76c7f8c`` helper is
-                                                  identical
-    29d9d64  05-16  chore: add dim.               discrete JS / Hellinger with
-                                                  ``single_pro`` / ``add_dim``
+    08ade22  2025-04-24  fix: add necessary file       first JS / Hellinger classes
+    deb77e7  2025-04-28  non dis.                      continuous Gaussian KL / JS /
+                                                       Hellinger classes introduced
+                                                       (dim=0 means)
+    e08c5b7  2025-04-28  fix: non dis.                 continuous means per frame
+                                                       (dim=-1)
+    6a6b6dd  2025-05-02  fix: clamp                    Lavan clamp-and-renormalize
+                                                       classes introduced
+    a1cd94a  2025-05-02  fix: ent.                     Lavan temperature scaling,
+                                                       1e-8 clamp, inline entropy
+    8ec7f88  2025-05-03  fix: gentle                   Lavan rolled back to the
+                                                       plain forms
+    46dcf96  2025-05-05  fix: ent.                     Violet (temperature /
+                                                       entropy) and Lilac (custom
+                                                       softmax) introduced
+    ee2342a  2025-05-06  fix: tem.                     Violet schedule methods
+                                                       (cosine / linear / constant)
+    e9246a0  2025-05-07  lavan normalization           Lavan normalization and the
+                                                       domination monitor
+    f848390  2025-05-08  lavan regular.                Lavan max-logit
+                                                       regularization
+    be892f0  2025-05-12  fix: loss/domination          x-side normalization /
+                                                       regularization only; the
+                                                       ``76c7f8c`` helper is
+                                                       identical
+    29d9d64  2025-05-16  chore: add dim.               discrete JS / Hellinger with
+                                                       ``single_pro`` / ``add_dim``
 
 Layout: the historical classes are kept verbatim, one
 section per commit, with the commit hash appended to the class name so
